@@ -61,13 +61,13 @@ FROM obs_clip o JOIN stops x USING (stop_name);
 COPY (
     SELECT stop_name,
            avg(delay) AS avg_arrival_delay,
-           quantile_disc(delay, 0.5) AS median_arrival_delay,
+           median(delay) AS median_arrival_delay,
            count(DISTINCT train_id_short) AS count_trains,
            count(*) AS count_stops,
            count(delay) AS valid_arrival_delays,
-           sum((delay > 3)::INT)::DOUBLE AS count_3m_delay,
-           sum((delay > 5)::INT)::DOUBLE AS count_5m_delay,
-           sum((delay > 10)::INT)::DOUBLE AS count_10m_delay,
+           sum((delay >= 3)::INT)::DOUBLE AS count_3m_delay,
+           sum((delay >= 5)::INT)::DOUBLE AS count_5m_delay,
+           sum((delay >= 10)::INT)::DOUBLE AS count_10m_delay,
            first(stop_lat) AS stop_lat, first(stop_lon) AS stop_lon
     FROM st GROUP BY stop_name
     HAVING count(*) >= 12
@@ -78,13 +78,13 @@ COPY (
 CREATE TEMP TABLE out_stop_dow AS
 SELECT stop_name, day_of_week,
        avg(delay) AS avg_arrival_delay,
-       quantile_disc(delay, 0.5) AS median_arrival_delay,
+       median(delay) AS median_arrival_delay,
        count(DISTINCT train_id_short) AS count_trains,
        count(*) AS count_stops,
        count(delay) AS valid_arrival_delays,
-       sum((delay > 3)::INT)::DOUBLE AS count_3m_delay,
-       sum((delay > 5)::INT)::DOUBLE AS count_5m_delay,
-       sum((delay > 10)::INT)::DOUBLE AS count_10m_delay,
+       sum((delay >= 3)::INT)::DOUBLE AS count_3m_delay,
+       sum((delay >= 5)::INT)::DOUBLE AS count_5m_delay,
+       sum((delay >= 10)::INT)::DOUBLE AS count_10m_delay,
        first(stop_lat) AS stop_lat, first(stop_lon) AS stop_lon
 FROM st GROUP BY stop_name, day_of_week
 HAVING count(*) >= 12;
@@ -93,15 +93,15 @@ HAVING count(*) >= 12;
 CREATE TEMP TABLE out_stop_class AS
 SELECT stop_name, train_class,
        avg(delay) AS avg_arrival_delay,
-       quantile_disc(delay, 0.5) AS median_arrival_delay,
+       median(delay) AS median_arrival_delay,
        count(DISTINCT train_id_short) AS count_trains,
        count(*) AS count_stops,
        count(*) AS count_stops_1,
        count(delay) AS valid_arrival_delays,
        count(DISTINCT date) AS count_dates,
-       sum((delay > 3)::INT)::DOUBLE AS count_3m_delay,
-       sum((delay > 5)::INT)::DOUBLE AS count_5m_delay,
-       sum((delay > 10)::INT)::DOUBLE AS count_10m_delay,
+       sum((delay >= 3)::INT)::DOUBLE AS count_3m_delay,
+       sum((delay >= 5)::INT)::DOUBLE AS count_5m_delay,
+       sum((delay >= 10)::INT)::DOUBLE AS count_10m_delay,
        first(stop_lat) AS stop_lat, first(stop_lon) AS stop_lon
 FROM st GROUP BY stop_name, train_class
 HAVING count(DISTINCT date) >= 12;
@@ -110,13 +110,13 @@ HAVING count(DISTINCT date) >= 12;
 CREATE TEMP TABLE out_stop_mix AS
 SELECT stop_name, train_class, day_of_week,
        avg(delay) AS avg_arrival_delay,
-       quantile_disc(delay, 0.5) AS median_arrival_delay,
+       median(delay) AS median_arrival_delay,
        count(DISTINCT train_id_short) AS count_trains,
        count(*) AS count_stops,
        count(delay) AS valid_arrival_delays,
-       sum((delay > 3)::INT)::DOUBLE AS count_3m_delay,
-       sum((delay > 5)::INT)::DOUBLE AS count_5m_delay,
-       sum((delay > 10)::INT)::DOUBLE AS count_10m_delay,
+       sum((delay >= 3)::INT)::DOUBLE AS count_3m_delay,
+       sum((delay >= 5)::INT)::DOUBLE AS count_5m_delay,
+       sum((delay >= 10)::INT)::DOUBLE AS count_10m_delay,
        first(stop_lat) AS stop_lat, first(stop_lon) AS stop_lon,
        count(*) AS count_stops_1,
        count(DISTINCT date) AS count_dates
@@ -141,7 +141,7 @@ FROM st WHERE delay IS NOT NULL;
 COPY (
     SELECT stop_name_region,
            avg(delay) AS avg_arrival_delay,
-           quantile_disc(delay, 0.5) AS median_arrival_delay,
+           median(delay) AS median_arrival_delay,
            count(DISTINCT train_id_short) AS count_trains,
            count(*) AS count_stops,
            count(DISTINCT stop_name) AS count_stations,
@@ -156,7 +156,7 @@ COPY (
 CREATE TEMP TABLE out_region_class AS
 SELECT stop_name_region, train_class,
        avg(delay) AS avg_arrival_delay,
-       quantile_disc(delay, 0.5) AS median_arrival_delay,
+       median(delay) AS median_arrival_delay,
        count(DISTINCT train_id_short) AS count_trains,
        count(DISTINCT stop_name) AS count_stations,
        count(*) AS count_stops,
@@ -180,7 +180,7 @@ SELECT o.train_class, o.train_number, o.train_departure_stop_name, o.train_arriv
        coalesce(o.stop_arrival_epoch, 0) > 0
          AND to_timestamp(o.stop_arrival_epoch)::DATE > to_timestamp(o.train_departure_epoch)::DATE
          AS next_day,
-       (o.delay > 3)::INT AS d3, (o.delay > 5)::INT AS d5, (o.delay > 10)::INT AS d10
+       (o.delay >= 3)::INT AS d3, (o.delay >= 5)::INT AS d5, (o.delay >= 10)::INT AS d10
        -- v2: strict ">" everywhere (v1 used ">=" here and ">" in the station branch;
        --     the site tooltip says "higher than 5 minutes")
 FROM obs_clip o JOIN stops x USING (stop_name)
@@ -189,12 +189,12 @@ WHERE o.delay IS NOT NULL;
 CREATE TEMP TABLE tr_stat1 AS
 SELECT train_class, train_number, train_departure_stop_name, train_arrival_stop_name, stop_name,
        avg(delay) AS avg_arrival_delay,
-       quantile_disc(delay, 0.5) AS median_arrival_delay,
+       median(delay) AS median_arrival_delay,
        count(DISTINCT date) AS count_dates_stop,
        min(date) AS first_date, max(date) AS last_date,
        sum(d3)::DOUBLE AS count_3m_delay, sum(d5)::DOUBLE AS count_5m_delay, sum(d10)::DOUBLE AS count_10m_delay,
        first(stop_lat) AS stop_lat, first(stop_lon) AS stop_lon,
-       mode(stop_time) AS stop_time,
+       mode(stop_time ORDER BY stop_time) AS stop_time,  -- ties -> earliest time (matches the July build)
        bool_and(next_day) AS next_day
 FROM tr1
 GROUP BY ALL;
@@ -236,16 +236,17 @@ COPY (
 ) TO '{out}/_trains_all.csv' (HEADER);
 
 -- train index
--- v2: averages weighted by count_dates_stop (v1: unweighted mean of per-stop means);
+-- v2: avg delay weighted by count_dates_stop (v1: unweighted mean of per-stop means);
 --     departure/arrival time = first/last stop by stop_number (v1: min/max of HH:MM strings,
 --     wrong for overnight trains)
 COPY (
     SELECT train_id, train_class, train_number, train_departure_stop_name, train_arrival_stop_name,
            sum(avg_arrival_delay * count_dates_stop) / sum(count_dates_stop) AS avg_arrival_delay,
            avg(median_arrival_delay) AS median_arrival_delay,
-           sum(count_3m_delay) / sum(count_dates_stop) AS perc_3m_delay,
-           sum(count_5m_delay) / sum(count_dates_stop) AS perc_5m_delay,
-           sum(count_10m_delay) / sum(count_dates_stop) AS perc_10m_delay,
+           -- perc late: v1 formula kept by v2 (mean per-stop count / days the train ran)
+           avg(count_3m_delay) / first(count_dates_train) AS perc_3m_delay,
+           avg(count_5m_delay) / first(count_dates_train) AS perc_5m_delay,
+           avg(count_10m_delay) / first(count_dates_train) AS perc_10m_delay,
            first(count_dates_train) AS count_dates_train,
            count(DISTINCT stop_name) AS count_stops_train,
            min(first_date) AS first_date,
@@ -273,7 +274,7 @@ SELECT date, strftime(date, '%Y-%m') AS month,
        CASE WHEN train_sub IS NOT NULL THEN train_sub ELSE train_class_raw END AS train_class,
        train_number, train_departure_stop_name AS departure, train_arrival_stop_name AS arrival,
        coalesce(train_pr = 'Soppresso', false)::INT AS cancelled,
-       (train_dl IS NOT NULL AND train_dl <> '')::INT AS rescheduled
+       (nullif(train_dl, '') IS NOT NULL OR train_oo IS NOT NULL OR train_od IS NOT NULL)::INT AS rescheduled
 FROM trains;
 DELETE FROM cx WHERE train_class IN ('ICN', '');
 

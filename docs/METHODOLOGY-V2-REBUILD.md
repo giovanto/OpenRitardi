@@ -43,37 +43,49 @@ file stays in place; trains new to the year have no shape until a pfaedle run.
 | class | `sub` (FR/FA/FB) overrides `c`; keep IC, ICN, REG, '', EC, FA, FB, FR | v1 |
 | delay | arrival delay `ra` cast to number; `N` / `n.d.` -> null. The v1 "N -> departure delay" fallback was dead code (cast happened first), so origin stops carry no delay. Kept | v1 (behaviour, not intent) |
 | clip | delays outside [-100, 300] min dropped, **in both branches** | **v2** (v1: stations only) |
-| thresholds | late = **strictly more than** 3 / 5 / 10 min everywhere | **v2** (v1: `>` stations, `>=` trains); matches the site tooltip "higher than 5 minutes" |
+| thresholds | late = delay **>=** 3 / 5 / 10 min, in both branches | **v2** (v1: `>` stations, `>=` trains). ⚠️ The site tooltip says "higher than 5 minutes": wording is slightly off |
 | station filters | data_stop: >= 12 stops; per class, mix: >= 12 distinct dates | v1 |
 | stations | stops.csv rows with coordinates + `data/stops_recovered.csv` | **v2** |
 | train identity | class + number + origin + destination | v1 |
 | modal schedule | keep stops whose `count_dates_stop` equals the train's most frequent value | v1 |
 | train filters | >= 48 distinct dates; stop present on >= 20 % of the train's dates | v1 |
 | stop order | stop time, stops after midnight sorted last | v1 |
-| index averages | weighted by `count_dates_stop` (avg delay, perc late) | **v2** (v1: mean of per-stop means) |
+| index avg delay | weighted by `count_dates_stop` | **v2** (v1: mean of per-stop means) |
+| index perc late | mean per-stop late count / days the train ran | v1, kept by v2 |
+| index median | mean of per-stop medians | v1 |
 | index times | departure / arrival = first / last stop by `stop_number` | **v2** (v1: min/max of HH:MM, wrong overnight) |
 | timezone | all clock times Europe/Rome | v2 (v1 depended on the machine tz) |
-| medians | exact (`quantile_disc`) | v1 used Spark `percentile_approx` |
-| cancellations | per train-day: `pr = 'Soppresso'` cancelled, `dl` present rescheduled; ICN and '' excluded (ICN feed shows no signal: feed gap, never publish 0 %) | v2 (July) |
+| medians | interpolated median (DuckDB `median`, e.g. 7 and 34 -> 20.5) | v2 (v1: Spark `percentile_approx`) |
+| stop time | most frequent HH:MM; ties -> earliest | v2 |
+| cancellations | per train-day: `pr = 'Soppresso'` cancelled; rescheduled = `dl` note **or** changed origin/destination (`oo`/`od`); ICN and '' excluded (ICN feed shows no signal: feed gap, never publish 0 %) | v2 (July) |
 | top routes | >= 30 planned days, top 25 by share cancelled | inferred from the 2024 published file |
 
-## Inferred, to be confirmed by a full-year verify
+## Verified against the published 2024 build (2026-12-14, full year, 359 days)
 
-These were reconstructed from the published files, not from the July code:
+| Output | Result |
+|---|---|
+| data_stop.csv (2,083 stations) | every column identical |
+| data_train_index.csv (11,359 trains) | every column identical |
+| per-train files (77,717 stop rows) | identical except 2 `stop_number` ties (same stop time) |
+| cancellations monthly / by class | identical |
+| cancellations top 25 routes | 24 of 25 identical, the 25th is a tie at the cut-off |
+| data_stop_region.csv | 12 of 20 regions identical; 7 differ by 1-2 stations; the July "no region" row (3 stations) is missing |
 
-- **Index weighting.** On the published 2024 index, avg delay and perc late equal the
-  `count_dates_stop`-weighted means (exact on sampled trains). Where every stop shares one
-  `count_dates_stop` (the modal filter usually makes it so) weighted and unweighted coincide.
+Remaining gaps, both small:
+
+- **Regions of recovered stations.** July's lookup is lost. We assign the region of the nearest
+  stops.csv station; this misplaces about 8 border stations (Lombardia/Piemonte, Emilia/Trentino,
+  Friuli, Sicilia, Sardegna). A point-in-polygon on ISTAT region boundaries would likely close it.
+- **Trentino-Alto Adige `stop_id_region`** prints 9 here, 21 in July (Spark `first()` over ids 9/21/22,
+  arbitrary). Display only.
 - **Recovered stations.** 596 rebuilt from the published 2024-2026 `data_stop.csv` (July had 611;
   the missing 15 never passed the 12-stop threshold in any year, so they were never published).
-  Their **region** is the region of the nearest stops.csv station: an assumption.
-- **Station `count_trains`** still uses v1's short id (class + number). The July "two train-id
-  definitions" note may have unified it; the full-year verify will show.
-- **Top-routes tie order** in the published file is not deterministic; ours: share cancelled desc,
-  then cancelled count desc, then train number.
+- **Station `count_trains`** uses v1's short id (class + number): confirmed identical to July.
+- **Top-routes tie order** is not deterministic in July's file; ours: share cancelled desc, then
+  cancelled count desc, then train number.
 
 ## Verify
 
 `python3 pipeline/run.py verify --year 2024 --ref <unzipped published 2024 outputs>` compares every
 output by key. A full-year 2024 run needs the 359 raw files already in this repo
-(`data/raw_data/`, 5.6 GB, excluded from the default sparse checkout).
+(`data/raw_data/`, 5.6 GB). Generate + verify of 2024 takes about 10 s after a 75 s ingest.
