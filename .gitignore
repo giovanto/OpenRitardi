@@ -164,3 +164,7 @@ website/dist
 # remove extracted data in website
 website/data/*.zip
 website/data/*.csv
+data/warehouse/
+data/dataset_generated_duckdb/_work_*/
+data/dataset_generated_duckdb/*/_facts.json
+_ref/
