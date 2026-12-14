@@ -44,11 +44,11 @@ file stays in place; trains new to the year have no shape until a pfaedle run.
 | delay | arrival delay `ra` cast to number; `N` / `n.d.` -> null. The v1 "N -> departure delay" fallback was dead code (cast happened first), so origin stops carry no delay. Kept | v1 (behaviour, not intent) |
 | clip | delays outside [-100, 300] min dropped, **in both branches** | **v2** (v1: stations only) |
 | thresholds | late = delay **>=** 3 / 5 / 10 min, in both branches | **v2** (v1: `>` stations, `>=` trains). ⚠️ The site tooltip says "higher than 5 minutes": wording is slightly off |
-| station filters | data_stop: >= 12 stops; per class, mix: >= 12 distinct dates | v1 |
+| station filters | data_stop: >= M stops; per class, mix, region: >= M distinct dates, with M = months covered (12 for a full year) | **v2** (v1: fixed 12) |
 | stations | stops.csv rows with coordinates + `data/stops_recovered.csv` | **v2** |
 | train identity | class + number + origin + destination | v1 |
 | modal schedule | keep stops whose `count_dates_stop` equals the train's most frequent value | v1 |
-| train filters | >= 48 distinct dates; stop present on >= 20 % of the train's dates | v1 |
+| train filters | >= 4 x M distinct dates (48 for a full year); stop present on >= 20 % of the train's dates | **v2** (v1: fixed 48) |
 | stop order | stop time, stops after midnight sorted last | v1 |
 | index avg delay | weighted by `count_dates_stop` | **v2** (v1: mean of per-stop means) |
 | index perc late | mean per-stop late count / days the train ran | v1, kept by v2 |
@@ -60,7 +60,11 @@ file stays in place; trains new to the year have no shape until a pfaedle run.
 | cancellations | per train-day: `pr = 'Soppresso'` cancelled; rescheduled = `dl` note **or** changed origin/destination (`oo`/`od`); ICN and '' excluded (ICN feed shows no signal: feed gap, never publish 0 %) | v2 (July) |
 | top routes | >= 30 planned days, top 25 by share cancelled | inferred from the 2024 published file |
 
-## Verified against the published 2024 build (2026-12-14, full year, 359 days)
+## Verified against the published builds (2026-12-14)
+
+Also checked: 2026 January-April (120 days) against the published partial 2026: stations (2,105), train index (11,998), 91,288 per-train stop rows and all cancellation files identical; regions as below.
+
+### 2024 (full year, 359 days)
 
 | Output | Result |
 |---|---|

@@ -24,6 +24,11 @@ CREATE TEMP TABLE trains AS
 SELECT DISTINCT ON (date, train_uid) *
 FROM read_parquet('{wh}/trains/year={year}/*.parquet');
 
+-- v2: thresholds scale with the months covered (a partial year would otherwise lose most trains):
+--     months = round(days / 365 * 12); station minimum = months (12 for a full year),
+--     train minimum = 4 x months (48 for a full year).
+SET VARIABLE months = (SELECT greatest(1, round(count(DISTINCT date) / 365.0 * 12))::INTEGER FROM trains);
+
 CREATE TEMP TABLE obs AS
 SELECT
     t.date,
@@ -70,7 +75,7 @@ COPY (
            sum((delay >= 10)::INT)::DOUBLE AS count_10m_delay,
            first(stop_lat) AS stop_lat, first(stop_lon) AS stop_lon
     FROM st GROUP BY stop_name
-    HAVING count(*) >= 12
+    HAVING count(*) >= getvariable('months')
     ORDER BY stop_name
 ) TO '{out}/data_stop/data_stop.csv' (HEADER);
 
@@ -87,7 +92,7 @@ SELECT stop_name, day_of_week,
        sum((delay >= 10)::INT)::DOUBLE AS count_10m_delay,
        first(stop_lat) AS stop_lat, first(stop_lon) AS stop_lon
 FROM st GROUP BY stop_name, day_of_week
-HAVING count(*) >= 12;
+HAVING count(*) >= getvariable('months');
 
 -- 1c. per train class (v1 header duplicates count_stops; kept for frontend compatibility)
 CREATE TEMP TABLE out_stop_class AS
@@ -104,7 +109,7 @@ SELECT stop_name, train_class,
        sum((delay >= 10)::INT)::DOUBLE AS count_10m_delay,
        first(stop_lat) AS stop_lat, first(stop_lon) AS stop_lon
 FROM st GROUP BY stop_name, train_class
-HAVING count(DISTINCT date) >= 12;
+HAVING count(DISTINCT date) >= getvariable('months');
 
 -- 1d. per day of week x class
 CREATE TEMP TABLE out_stop_mix AS
@@ -121,7 +126,7 @@ SELECT stop_name, train_class, day_of_week,
        count(*) AS count_stops_1,
        count(DISTINCT date) AS count_dates
 FROM st GROUP BY stop_name, train_class, day_of_week
-HAVING count(DISTINCT date) >= 12;
+HAVING count(DISTINCT date) >= getvariable('months');
 
 -- ================================================================ 1e. regions
 CREATE TEMP TABLE reg AS
@@ -149,7 +154,7 @@ COPY (
            count(DISTINCT date) AS count_dates,
            min(stop_id_region)::DOUBLE AS stop_id_region
     FROM reg GROUP BY stop_name_region
-    HAVING count(DISTINCT date) >= 12
+    HAVING count(DISTINCT date) >= getvariable('months')
     ORDER BY stop_id_region
 ) TO '{out}/data_stop_region/data_stop_region.csv' (HEADER);
 
@@ -164,7 +169,7 @@ SELECT stop_name_region, train_class,
        count(DISTINCT date) AS count_dates,
        min(stop_id_region)::DOUBLE AS stop_id_region
 FROM reg GROUP BY stop_name_region, train_class
-HAVING count(DISTINCT date) >= 12
+HAVING count(DISTINCT date) >= getvariable('months')
 ORDER BY stop_id_region;
 
 -- ================================================================ 2. trains
@@ -214,7 +219,7 @@ SELECT train_class, train_number, train_departure_stop_name, train_arrival_stop_
        count(DISTINCT date) AS count_dates_train,
        train_class || train_number || train_departure_stop_name || train_arrival_stop_name AS train_id
 FROM tr1 GROUP BY train_class, train_number, train_departure_stop_name, train_arrival_stop_name
-HAVING count(DISTINCT date) >= 48;
+HAVING count(DISTINCT date) >= 4 * getvariable('months');
 
 CREATE TEMP TABLE tr_stat3 AS
 SELECT s.*, c.count_dates_train, c.train_id,
