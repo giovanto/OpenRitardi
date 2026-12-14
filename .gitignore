@@ -168,3 +168,4 @@ data/warehouse/
 data/dataset_generated_duckdb/_work_*/
 data/dataset_generated_duckdb/*/_facts.json
 _ref/
+data/raw_trainstats/

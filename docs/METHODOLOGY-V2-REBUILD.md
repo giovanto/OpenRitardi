@@ -26,11 +26,15 @@ data/warehouse/                     (gitignored) trains/ + train_stops/ year=YYY
 Refresh runbook:
 
 ```bash
-python3 pipeline/run.py ingest --raw /path/to/trainstats/json   # idempotent, ~0.2 s per day
-python3 pipeline/run.py generate --year 2026
-python3 pipeline/run.py manifest
+python3 pipeline/run.py refresh --year 2026            # download (~1.8 GB) + ingest + generate + manifest
+python3 pipeline/run.py refresh --year 2026 --archive ~/Downloads/trainstats.zip   # archive already downloaded
+python3 pipeline/run.py refresh --year 2026 --no-fetch  # raw files already in data/raw_trainstats
 ./prepare_data.sh   # unchanged; CI does this on push to master
 ```
+
+The steps one by one: `fetch` (archive -> `data/raw_trainstats/YYYY/dati_YYYY_MM_DD.zip`, gitignored,
+only new days are written), `ingest --raw DIR` (reads the daily zips directly, no unzip on disk;
+idempotent), `generate --year`, `manifest`, `verify --year --ref`.
 
 Route shapes (`trains_shapes.zip`, pfaedle) are **not** part of `generate`. The existing per-year
 file stays in place; trains new to the year have no shape until a pfaedle run.
